@@ -76,7 +76,7 @@ const NAME_OVERRIDES: Record<string, string> = {
 };
 
 // ─── Fallback: xpfio schematic coords ────────────────────────────────────────
-// Used when labeled SVG parsing yields fewer than 50 matches.
+// Always fetched. Used as per-station fallback for any station the SVG does not match.
 // Keyed by normalized English name → {x, y} scaled to 1038×950.
 
 async function fetchXpfioCoords(): Promise<Map<string, { x: number; y: number }>> {
@@ -195,14 +195,14 @@ async function main() {
       // (used for rotated labels on Island Line extension etc.)
       if (isNaN(x) || isNaN(y) || x === 0) {
         const transform = $el.attr('transform') ?? '';
-        const m = transform.match(/translate\(\s*([\d.]+)[,\s]+([\d.]+)\s*\)/);
+        const m = transform.match(/translate\(\s*([-\d.]+)[,\s]+([-\d.]+)\s*\)/);
         if (m) {
           x = parseFloat(m[1]);
           y = parseFloat(m[2]);
         }
       }
 
-      if (!isNaN(x) && !isNaN(y) && x > 0 && y > 0) {
+      if (!isNaN(x) && !isNaN(y)) {
         textPositions.set(rawText, { x, y });
       }
     });
@@ -224,10 +224,12 @@ async function main() {
 
   const stations: StationData[] = [];
   const unmatched: string[] = [];
+  let svgMatchCount = 0;
+  let xpfioMatchCount = 0;
 
   for (const [, meta] of stationMap) {
     let pos: { x: number; y: number } | undefined;
-    let source = 'svg';
+    let usedXpfio = false;
 
     // 1. Try SVG match (exact, normalized, then no-spaces)
     if (labeledSvg && textPositions.size >= 50) {
@@ -258,7 +260,7 @@ async function main() {
     // 2. Per-station xpfio fallback if SVG didn't match
     if (!pos && xpfioCoords) {
       pos = xpfioCoords.get(normalizeName(meta.nameEn));
-      if (pos) source = 'xpfio';
+      if (pos) usedXpfio = true;
     }
 
     if (!pos) {
@@ -266,6 +268,11 @@ async function main() {
       continue;
     }
 
+    if (usedXpfio) {
+      xpfioMatchCount++;
+    } else {
+      svgMatchCount++;
+    }
     stations.push({ ...meta, x: Math.round(pos.x), y: Math.round(pos.y) });
   }
 
@@ -276,7 +283,7 @@ async function main() {
   }
 
   stations.sort((a, b) => a.code.localeCompare(b.code));
-  console.log(`  Matched ${stations.length}/${stationMap.size} stations.`);
+  console.log(`  Matched ${stations.length}/${stationMap.size} stations (${svgMatchCount} from SVG, ${xpfioMatchCount} from xpfio).`);
 
   // ─── Step 4: Write output files ───────────────────────────────────────────
   console.log('── Step 4: Write output ──');
