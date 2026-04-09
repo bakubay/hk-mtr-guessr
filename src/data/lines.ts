@@ -10,6 +10,7 @@ export const lines: Line[] = [
   { code: 'TWL', nameEn: 'Tsuen Wan Line',          nameZh: '荃灣線',      color: '#E2231A' },
   { code: 'SIL', nameEn: 'South Island Line',       nameZh: '南港島線',    color: '#CBD300' },
   { code: 'DRL', nameEn: 'Disneyland Resort Line',  nameZh: '迪士尼線',    color: '#F260A1' },
+  { code: 'TKL', nameEn: 'Tseung Kwan O Line',      nameZh: '將軍澳線',    color: '#7D499D' },
 ];
 
 export const lineByCode = new Map<string, Line>(lines.map(l => [l.code, l]));

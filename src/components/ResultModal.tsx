@@ -37,6 +37,15 @@ export function ResultModal({ roundStation, onContinue }: Props) {
               <div className="text-base text-gray-500">{station.nameZh}</div>
             </>
           )}
+          {!isCorrect && !isRevealed && (
+            <>
+              <div className="text-3xl mb-2">✗</div>
+              <div className="text-lg font-bold text-gray-900">Not quite!</div>
+              <div className="text-sm text-gray-500 mt-1">
+                {3 - guesses} {3 - guesses === 1 ? 'guess' : 'guesses'} remaining
+              </div>
+            </>
+          )}
           <button
             onClick={onContinue}
             className="mt-5 w-full bg-gray-900 text-white font-semibold py-2.5 rounded-full hover:bg-gray-700 transition-colors"

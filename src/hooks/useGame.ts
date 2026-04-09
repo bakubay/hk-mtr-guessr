@@ -51,8 +51,9 @@ export function useGame() {
         outcome = 'correct';
       } else if (newGuesses >= 3) {
         outcome = 'revealed';
+      } else {
+        outcome = 'wrong';
       }
-      // outcome === null means wrong but still has guesses remaining
 
       const updatedRound = {
         ...current,
@@ -83,8 +84,20 @@ export function useGame() {
   const advance = useCallback(() => {
     setState(prev => {
       if (!prev || prev.phase !== 'awaiting_next') return prev;
+
+      const current = prev.roundStations[prev.currentIndex];
+
+      // Wrong guess — stay on same station, just reset outcome to null
+      if (current.outcome === 'wrong') {
+        const newRoundStations = prev.roundStations.map((rs, i) =>
+          i === prev.currentIndex ? { ...rs, outcome: null } : rs
+        );
+        return { ...prev, roundStations: newRoundStations, phase: 'playing' };
+      }
+
+      // Correct or revealed — advance to next station
       const nextIndex = prev.currentIndex + 1;
-      if (nextIndex >= 5) {
+      if (nextIndex >= prev.roundStations.length) {
         return { ...prev, phase: 'complete' };
       }
       return { ...prev, currentIndex: nextIndex, phase: 'playing' };
