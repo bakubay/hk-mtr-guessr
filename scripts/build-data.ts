@@ -52,6 +52,27 @@ const NAME_OVERRIDES: Record<string, string> = {
   'Lok Ma Chau': 'Lok Ma Chau',
   'Sunny Bay': 'Sunny Bay',
   'Disneyland Resort': 'Disneyland Resort',
+  // SVG uses space-squished forms for these stations:
+  'East Tsim Sha Tsui': 'East TsimSha Tsui',
+  'Mong Kok East': 'Mong KokEast',
+  'Tsim Sha Tsui': 'TsimShaTsui',
+  'Shau Kei Wan': 'ShauKeiWan',
+  'Quarry Bay': 'QuarryBay',
+  'Tiu Keng Leng': 'Tiu KengLeng',
+  'Tseung Kwan O': 'TseungKwan O',
+  'Cheung Sha Wan': 'CheungShaWan',
+  'Lai Chi Kok': 'LaiChiKok',
+  'Hong Kong': 'HongKong',
+  'North Point': 'NorthPoint',
+  'Fortress Hill': 'FortressHill',
+  'Yau Tong': 'YauTong',
+  'Wong Tai Sin': 'WongTaiSin',
+  'Lok Fu': 'LokFu',
+  'Long Ping': 'LongPing',
+  'Mei Foo': 'MeiFoo',
+  'Hang Hau': 'HangHau',
+  'Tsuen Wan': 'TsuenWan',
+  'Tai Koo': 'TaiKoo',
 };
 
 // ─── Fallback: xpfio schematic coords ────────────────────────────────────────
@@ -138,47 +159,67 @@ async function main() {
 
   // ─── Step 2: Extract station coords from labeled SVG ──────────────────────
   console.log('── Step 2: Fetch labeled Wikimedia SVG for coordinates ──');
-  const labeledSvg = await fetchText(
-    'https://upload.wikimedia.org/wikipedia/commons/5/5f/Hong_Kong_Railway_Route_Map_en.svg'
-  );
+  let labeledSvg: string | null = null;
+  try {
+    labeledSvg = await fetchText(
+      'https://upload.wikimedia.org/wikipedia/commons/4/48/Hong_Kong_Railway_Route_Map_en.svg'
+    );
+  } catch (e) {
+    console.warn(`  Could not fetch labeled SVG: ${e}. Will use xpfio fallback.`);
+  }
 
-  const $ = cheerio.load(labeledSvg, { xmlMode: true });
   const textPositions = new Map<string, { x: number; y: number }>();
 
-  $('text').each((_, el) => {
-    const $el = $(el);
-    const rawText = $el.text().trim();
-    if (rawText.length < 2) return;
+  if (labeledSvg) {
+    const $ = cheerio.load(labeledSvg, { xmlMode: true });
 
-    // Try direct x/y on <text>
-    let x = parseFloat($el.attr('x') ?? '');
-    let y = parseFloat($el.attr('y') ?? '');
+    $('text').each((_, el) => {
+      const $el = $(el);
+      // Skip non-English language variants (systemLanguage="ta", "ru", etc.)
+      if ($el.attr('systemLanguage')) return;
+      const rawText = $el.text().trim();
+      if (rawText.length < 2) return;
 
-    // Fall back to first <tspan> child
-    if (isNaN(x) || isNaN(y) || x === 0) {
-      const $tspan = $el.find('tspan').first();
-      x = parseFloat($tspan.attr('x') ?? '');
-      y = parseFloat($tspan.attr('y') ?? '');
-    }
+      // Try direct x/y on <text>
+      let x = parseFloat($el.attr('x') ?? '');
+      let y = parseFloat($el.attr('y') ?? '');
 
-    if (!isNaN(x) && !isNaN(y) && x > 0 && y > 0) {
-      textPositions.set(rawText, { x, y });
-    }
-  });
+      // Fall back to first <tspan> child
+      if (isNaN(x) || isNaN(y) || x === 0) {
+        const $tspan = $el.find('tspan').first();
+        x = parseFloat($tspan.attr('x') ?? '');
+        y = parseFloat($tspan.attr('y') ?? '');
+      }
 
-  console.log(`  Found ${textPositions.size} text elements in labeled SVG.`);
+      // Fall back to transform="translate(x,y)" on the <text> element itself
+      // (used for rotated labels on Island Line extension etc.)
+      if (isNaN(x) || isNaN(y) || x === 0) {
+        const transform = $el.attr('transform') ?? '';
+        const m = transform.match(/translate\(\s*([\d.]+)[,\s]+([\d.]+)\s*\)/);
+        if (m) {
+          x = parseFloat(m[1]);
+          y = parseFloat(m[2]);
+        }
+      }
+
+      if (!isNaN(x) && !isNaN(y) && x > 0 && y > 0) {
+        textPositions.set(rawText, { x, y });
+      }
+    });
+
+    console.log(`  Found ${textPositions.size} text elements in labeled SVG.`);
+  }
 
   // ─── Step 3: Match stations → coords ──────────────────────────────────────
   console.log('── Step 3: Match stations to coordinates ──');
 
-  // Decide whether to use SVG coords or xpfio fallback
-  let coordSource: 'svg' | 'xpfio' = 'svg';
+  // Always load xpfio coords as per-station fallback for any SVG misses
+  console.log('  Loading xpfio coords as per-station fallback...');
   let xpfioCoords: Map<string, { x: number; y: number }> | null = null;
-
-  if (textPositions.size < 50) {
-    console.warn(`  Only ${textPositions.size} SVG text positions found — switching to xpfio fallback.`);
-    coordSource = 'xpfio';
+  try {
     xpfioCoords = await fetchXpfioCoords();
+  } catch (e) {
+    console.warn(`  Could not load xpfio fallback: ${e}`);
   }
 
   const stations: StationData[] = [];
@@ -186,10 +227,13 @@ async function main() {
 
   for (const [, meta] of stationMap) {
     let pos: { x: number; y: number } | undefined;
+    let source = 'svg';
 
-    if (coordSource === 'svg') {
+    // 1. Try SVG match (exact, normalized, then no-spaces)
+    if (labeledSvg && textPositions.size >= 50) {
       const nameToSearch = NAME_OVERRIDES[meta.nameEn] ?? meta.nameEn;
       pos = textPositions.get(nameToSearch);
+
       if (!pos) {
         const normTarget = normalizeName(nameToSearch);
         for (const [text, p] of textPositions) {
@@ -199,9 +243,22 @@ async function main() {
           }
         }
       }
-    } else {
-      // xpfio fallback: match by normalized name
-      pos = xpfioCoords!.get(normalizeName(meta.nameEn));
+
+      if (!pos) {
+        const noSpaceTarget = nameToSearch.toLowerCase().replace(/\s/g, '');
+        for (const [text, p] of textPositions) {
+          if (text.toLowerCase().replace(/\s/g, '') === noSpaceTarget) {
+            pos = p;
+            break;
+          }
+        }
+      }
+    }
+
+    // 2. Per-station xpfio fallback if SVG didn't match
+    if (!pos && xpfioCoords) {
+      pos = xpfioCoords.get(normalizeName(meta.nameEn));
+      if (pos) source = 'xpfio';
     }
 
     if (!pos) {
@@ -239,7 +296,7 @@ export const stationByCode = new Map<string, Station>(
 );
 `;
   fs.writeFileSync(path.join(outDir, 'stations.ts'), stationsOut);
-  console.log(`  ✓ Wrote src/data/stations.ts (${stations.length} stations, coord source: ${coordSource})`);
+  console.log(`  ✓ Wrote src/data/stations.ts (${stations.length} stations)`);
 
   // ─── Step 5: Download blank SVG ───────────────────────────────────────────
   console.log('── Step 5: Download blank MTR SVG ──');
