@@ -3,6 +3,7 @@ import html2canvas from 'html2canvas';
 import { PID_MAP, findPidByCode } from '../data/pidMap';
 import type { Round } from '../types';
 import { buildShareText, roundScore } from '../utils/shareText';
+import { track } from '../utils/analytics';
 
 const MAX_GUESSES = 5;
 
@@ -149,12 +150,14 @@ export function ShareButtons({
       document.execCommand('copy');
       document.body.removeChild(el);
     }
+    track('share_copy', { score: totalScore });
     setCopyState('copied');
     setTimeout(() => setCopyState('idle'), 2000);
   };
 
   const handleSave = async () => {
     if (!cardRef.current || imgState === 'generating') return;
+    track('share_image', { score: totalScore });
     setImgState('generating');
     try {
       const canvas = await html2canvas(cardRef.current, {

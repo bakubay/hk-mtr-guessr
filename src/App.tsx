@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { stations, PID_MAP } from './data/pidMap';
 import { MTRMap } from './components/MTRMap';
 import { LINES, STATION_LINES } from './data/lineData';
@@ -6,6 +6,7 @@ import { TutorialModal, TUTORIAL_STORAGE_KEY } from './components/TutorialModal'
 import { roundScore } from './utils/shareText';
 import { ShareButtons } from './components/ShareCard';
 import type { Round, Guess } from './types';
+import { track } from './utils/analytics';
 
 const MAX_GUESSES = 5;
 const TOTAL_ROUNDS = 10;
@@ -28,6 +29,8 @@ export default function App() {
     () => !localStorage.getItem(TUTORIAL_STORAGE_KEY)
   );
 
+  useEffect(() => { track('game_start'); }, []);
+
   const roundNum = pastRounds.length + 1;
   const totalScore = pastRounds.reduce((s, r) => s + roundScore(r), 0);
   const target = PID_MAP[Object.keys(PID_MAP).find(p => PID_MAP[p].code === round.targetCode)!];
@@ -41,12 +44,30 @@ export default function App() {
     const outOfGuesses = !correct && wrongCount >= MAX_GUESSES;
     const guesses: Guess[] = [...round.guesses, newGuess];
     if (outOfGuesses) guesses.push({ code: round.targetCode, outcome: 'revealed' });
-    setRound({ ...round, guesses, done: correct || outOfGuesses });
-  }, [round]);
+    const done = correct || outOfGuesses;
+    if (done) {
+      track('round_complete', {
+        round: roundNum,
+        correct,
+        guesses_used: guesses.filter(g => g.outcome !== 'revealed').length,
+        score: correct ? MAX_GUESSES - wrongCount : 0,
+      });
+    }
+    setRound({ ...round, guesses, done });
+  }, [round, roundNum]);
 
   const handleNext = useCallback(() => {
     const finished = [...pastRounds, round];
     if (finished.length >= TOTAL_ROUNDS) {
+      const finalScore = finished.reduce((s, r) => s + roundScore(r), 0);
+      const pct = Math.round((finalScore / (TOTAL_ROUNDS * MAX_GUESSES)) * 100);
+      const rank =
+        pct >= 90 ? 'MTR Master' :
+        pct >= 70 ? 'Local Expert' :
+        pct >= 50 ? 'Regular Commuter' :
+        pct >= 30 ? 'Occasional Rider' :
+        'Tourist';
+      track('game_complete', { score: finalScore, pct, rank });
       setPastRounds(finished);
       setGameOver(true);
       return;
@@ -56,6 +77,7 @@ export default function App() {
   }, [round, pastRounds]);
 
   const handleRestart = () => {
+    track('game_start');
     setPastRounds([]);
     setRound(newRound());
     setGameOver(false);
