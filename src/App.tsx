@@ -4,6 +4,7 @@ import { MTRMap } from './components/MTRMap';
 import { LINES, STATION_LINES } from './data/lineData';
 import { TutorialModal, TUTORIAL_STORAGE_KEY } from './components/TutorialModal';
 import { roundScore } from './utils/shareText';
+import { ShareButtons } from './components/ShareCard';
 import type { Round, Guess } from './types';
 
 const MAX_GUESSES = 5;
@@ -105,6 +106,7 @@ export default function App() {
             );
           })}
         </div>
+        <ShareButtons rounds={pastRounds} totalScore={totalScore} rank={{ label, emoji }} />
         <button
           onClick={handleRestart}
           className="font-display bg-[#E2231A] text-white rounded-[14px] px-9 py-3.5 text-base font-bold cursor-pointer tracking-wide"
