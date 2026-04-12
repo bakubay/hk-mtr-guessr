@@ -175,7 +175,7 @@ export function MTRMap({ targetCode, hintTargetCode, guesses, onGuess, disabled,
   return (
     <div
       ref={wrapperRef}
-      style={{ width: '100%', height: '100%', overflow: 'auto', cursor: 'grab', backgroundColor: '#c8dff0' }}
+      style={{ width: '100%', height: '100%', overflow: 'auto', cursor: 'grab', backgroundColor: '#c8dff0', isolation: 'isolate' }}
       onMouseDown={onMouseDown}
       onMouseMove={onMouseMove}
       onMouseUp={onMouseUp}
