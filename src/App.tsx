@@ -2,6 +2,8 @@ import { useState, useCallback } from 'react';
 import { stations, PID_MAP } from './data/pidMap';
 import { MTRMap } from './components/MTRMap';
 import { LINES, STATION_LINES } from './data/lineData';
+import { TutorialModal, TUTORIAL_STORAGE_KEY } from './components/TutorialModal';
+import { roundScore } from './utils/shareText';
 import type { Round, Guess } from './types';
 
 const MAX_GUESSES = 5;
@@ -17,16 +19,13 @@ function newRound(exclude: string[] = []): Round {
   return { targetCode: pickRandom(exclude), guesses: [], done: false };
 }
 
-function roundScore(round: Round): number {
-  const wrong = round.guesses.filter(g => g.outcome === 'wrong').length;
-  const correct = round.guesses.some(g => g.outcome === 'correct');
-  return correct ? MAX_GUESSES - wrong : 0;
-}
-
 export default function App() {
   const [round, setRound] = useState<Round>(() => newRound());
   const [pastRounds, setPastRounds] = useState<Round[]>([]);
   const [gameOver, setGameOver] = useState(false);
+  const [showTutorial, setShowTutorial] = useState(
+    () => !localStorage.getItem(TUTORIAL_STORAGE_KEY)
+  );
 
   const roundNum = pastRounds.length + 1;
   const totalScore = pastRounds.reduce((s, r) => s + roundScore(r), 0);
@@ -125,7 +124,16 @@ export default function App() {
 
         {/* Row 1: logo · round track · score */}
         <div className="grid grid-cols-[1fr_auto_1fr] items-center mb-2">
-          <div className="font-display text-xs font-extrabold text-[#E2231A] tracking-[0.05em]">🚇 MTR GUESSR</div>
+          <div className="flex items-center gap-2">
+            <div className="font-display text-xs font-extrabold text-[#E2231A] tracking-[0.05em]">🚇 MTR GUESSR</div>
+            <button
+              onClick={() => setShowTutorial(true)}
+              className="w-5 h-5 rounded-full bg-[#F5F3EF] border border-[#E8E6E1] text-[#9A9690] text-[10px] font-bold cursor-pointer hover:bg-[#E8E6E1] transition-colors flex items-center justify-center shrink-0"
+              title="How to play"
+            >
+              ?
+            </button>
+          </div>
           <div className="grid gap-1 items-center" style={{ gridTemplateColumns: `repeat(${TOTAL_ROUNDS}, auto)` }}>
             {Array.from({ length: TOTAL_ROUNDS }).map((_, i) => {
               const done = i < pastRounds.length;
@@ -228,6 +236,9 @@ export default function App() {
           showRadiusHint={showRadiusHint && !round.done}
         />
       </div>
+      {showTutorial && (
+        <TutorialModal onClose={() => setShowTutorial(false)} />
+      )}
     </div>
   );
 }
